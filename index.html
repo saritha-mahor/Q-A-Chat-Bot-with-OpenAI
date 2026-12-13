@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q and A Chatbot with OpenAI</title>
+  <script type="module" crossorigin src="https://cdn.jsdelivr.net/npm/@gradio/lite/dist/lite.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@gradio/lite/dist/lite.css" />
+</head>
+<body>
+  <gradio-lite>
+import json
+import urllib.request
+import urllib.error
+import gradio as gr
+
+def generate_response(query, llm, temperature, max_tokens, api_key):
+    if not query or not api_key:
+        return "⚠️ Please enter both a query and your OpenAI API Key."
+
+    url = "https://openai.com"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key.strip()}"
+    }
+
+    # Equivalent to your ChatPromptTemplate messages
+    messages = [
+        {"role": "system", "content": "You are a Helpful AI Assistant"},
+        {"role": "user", "content": f"Question : {query}"}
+    ]
+
+    payload = {
+        "model": llm,
+        "messages": messages,
+        "max_completion_tokens": int(max_tokens)
+    }
+
+    # Reasoning models (like o3) do not accept custom temperature values
+    if not llm.startswith("o3"):
+        payload["temperature"] = float(temperature)
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data["choices"][0]["message"]["content"]
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8")
+        return f"API Error ({e.code}): {err_body}"
+    except Exception as e:
+        return f"Error: {str(e)}"
+
+with gr.Blocks(title="Q and A Chatbot with OpenAI") as demo:
+    gr.Markdown("# Q and A Chatbot with OpenAI")
+
+    with gr.Row():
+        # Settings column (replaces st.sidebar)
+        with gr.Column(scale=1):
+            gr.Markdown("### Settings")
+            api_input = gr.Textbox(
+                label="Provide the API Key",
+                type="password",
+                placeholder="sk-..."
+            )
+            llm_dropdown = gr.Dropdown(
+                label="Select the LLM:",
+                choices=["gpt-4-turbo", "gpt-4o", "o3"],
+                value="gpt-4o"
+            )
+            temp_slider = gr.Slider(
+                label="Select temperature:",
+                minimum=0.0,
+                maximum=2.0,
+                value=0.8,
+                step=0.1
+            )
+            tokens_slider = gr.Slider(
+                label="Select Max Tokens:",
+                minimum=50,
+                maximum=200,
+                value=100,
+                step=1
+            )
+
+        # Main Q&A column
+        with gr.Column(scale=2):
+            query_input = gr.Textbox(
+                label="What is your query",
+                placeholder="Ask your question here...",
+                lines=3
+            )
+            submit_btn = gr.Button("Answer", variant="primary")
+            output_box = gr.Textbox(label="Response", lines=8)
+
+    submit_btn.click(
+        fn=generate_response,
+        inputs=[query_input, llm_dropdown, temp_slider, tokens_slider, api_input],
+        outputs=output_box
+    )
+
+demo.launch()
+  </gradio-lite>
+</body>
+</html>
